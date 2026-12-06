@@ -1,14 +1,18 @@
 export type Disposer = { dispose: () => void } | (() => void);
 
 export class Scope {
-  private parent: Scope | null = null;
-  private children = new Set<Scope>();
-  private disposed: boolean = false;
-  protected disposers = new Set<Disposer>();
-
+  private _parent: Scope | null = null;
+  private _children = new Set<Scope>();
+  private _disposed: boolean = false;
+  protected _disposers = new Set<Disposer>();
   private controller: AbortController | null = null;
 
   private static currentScope: Scope | null = null;
+
+  static create(parent?: Scope | null): Scope {
+    const parentScope = parent === undefined ? Scope.current : parent;
+    return new Scope(parentScope);
+  }
 
   static get current(): Scope | null {
     return Scope.currentScope;
@@ -18,39 +22,47 @@ export class Scope {
     Scope.currentScope = scope;
   }
 
-  constructor(parent: Scope | null) {
-    if (parent?.disposed) {
+  private constructor(parent: Scope | null) {
+    if (parent?.isDisposed) {
       throw new Error('Cannot create a child scope from a disposed parent.');
     }
 
-    this.parent = parent ?? null;
+    this._parent = parent ?? null;
 
     if (parent) {
-      parent.children.add(this);
+      parent._children.add(this);
     }
   }
 
+  get parent(): Readonly<Scope | null> {
+    return this._parent;
+  }
+
+  get children(): Readonly<Set<Scope>> {
+    return this._children;
+  }
+
   get isDisposed(): boolean {
-    return this.disposed;
+    return this._disposed;
   }
 
   get signal(): AbortSignal {
     if (!this.controller) {
       this.controller = new AbortController();
     }
-    if (this.disposed) {
+    if (this._disposed) {
       this.controller.abort();
     }
     return this.controller.signal;
   }
 
   dispose(): void {
-    if (!this.disposed) {
-      this.disposed = true;
+    if (!this._disposed) {
+      this._disposed = true;
       this.controller?.abort();
 
       const errors: unknown[] = [];
-      for (const child of [...this.children].reverse()) {
+      for (const child of [...this._children].reverse()) {
         try {
           child.dispose();
         } catch (e) {
@@ -58,7 +70,7 @@ export class Scope {
         }
       }
 
-      for (const disposer of [...this.disposers].reverse()) {
+      for (const disposer of [...this._disposers].reverse()) {
         try {
           if (typeof disposer === 'function') {
             disposer();
@@ -69,37 +81,38 @@ export class Scope {
           errors.push(e);
         }
       }
-      this.children.clear();
-      this.disposers.clear();
-      this.parent?.children.delete(this);
+
+      this._children.clear();
+      this._disposers.clear();
+      this._parent?._children.delete(this);
 
       if (errors.length > 0) {
         throw new AggregateError(
           errors,
-          'Errors occurred while disponsing children scopes and disposers'
+          'Errors occurred while disposing child scopes and disposers'
         );
       }
     }
   }
 
   onDispose(fn: Disposer): void {
-    if (this.disposed) {
-      if (typeof fn == 'function') {
+    if (this._disposed) {
+      if (typeof fn === 'function') {
         fn();
       } else {
         fn.dispose();
       }
       return;
     }
-    this.disposers.add(fn);
+    this._disposers.add(fn);
   }
 
   cancelDispose(fn: Disposer): void {
-    this.disposers.delete(fn);
+    this._disposers.delete(fn);
   }
 
   child(): Scope {
-    return createScope(this);
+    return Scope.create(this);
   }
 
   bind<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
@@ -107,7 +120,7 @@ export class Scope {
   }
 
   run<T>(fn: () => T): T {
-    if (this.disposed) {
+    if (this._disposed) {
       throw new Error('Cannot run function on a disposed scope.');
     }
     const prevScope = Scope.current;
@@ -121,7 +134,4 @@ export class Scope {
   }
 }
 
-export function createScope(parent?: Scope | null): Scope {
-  const parentScope = parent === undefined ? Scope.current : parent;
-  return new Scope(parentScope);
-}
+export const scope = Scope.create;

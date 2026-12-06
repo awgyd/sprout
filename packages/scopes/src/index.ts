@@ -1,1 +1,1 @@
-export { createScope, Scope } from './scope';
+export { Scope } from './scope';

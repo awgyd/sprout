@@ -17,12 +17,17 @@ A disposer is either a plain function or an object with a `dispose()` method.
 ## Quick start
 
 ```ts
-import { createScope } from './scope';
-const root = createScope(null);
+import { Scope } from './scope';
+
+const root = Scope.create(null);
+
 root.onDispose(() => console.log('root cleaned up'));
+
 const child = root.child();
 child.onDispose({ dispose: () => console.log('child cleaned up') });
+
 fetch('/api/data', { signal: child.signal });
+
 root.dispose();
 // child cleaned up
 // root cleaned up
@@ -30,43 +35,42 @@ root.dispose();
 
 ## API
 
-### `createScope(parent?: Scope | null): Scope`
-
+### `Scope.create(parent?: Scope | null): Scope` (static)
 - `parent` omitted (`undefined`): uses `Scope.current` as the parent (may be `null`).
 - `parent` is `null`: creates a root scope.
 - Throws if the parent is already disposed.
 
 ### `new Scope(parent: Scope | null)`
-
 Direct constructor. Registers itself as a child of `parent`. Throws if `parent` is disposed.
 
 ### `Scope.current: Scope | null` (static, read-only)
-
 The scope currently active via `run()`/`bind()`, or `null`.
 
 ### Instance members
 
-| Member                | Description                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `isDisposed: boolean` | `true` once the scope has been disposed.                                                                |
-| `signal: AbortSignal` | Lazily created; aborted when the scope is disposed.                                                     |
-| `onDispose(fn)`       | Registers a disposer. If the scope is already disposed, runs `fn` immediately.                          |
-| `cancelDispose(fn)`   | Unregisters a previously added disposer (function or object).                                           |
-| `child()`             | Creates a child scope (same as `createScope(this)`).                                                    |
-| `run(fn)`             | Runs `fn` with this scope as `Scope.current`, restoring the previous one afterward. Throws if disposed. |
-| `bind(fn)`            | Returns a wrapper that calls `fn` inside `run()`.                                                       |
-| `dispose()`           | Disposes the scope (idempotent).                                                                        |
+| Member | Description |
+| --- | --- |
+| `parent: Scope \| null` | The parent scope (read-only), or `null` for a root. |
+| `children: ReadonlySet<Scope>` | Live child scopes (read-only view). |
+| `isDisposed: boolean` | `true` once the scope has been disposed. It is already `true` when abort listeners and disposers run. |
+| `signal: AbortSignal` | Lazily created; aborted when the scope is disposed. |
+| `onDispose(fn)` | Registers a disposer. If the scope is already disposed, runs `fn` immediately. |
+| `cancelDispose(fn)` | Unregisters a previously added disposer (function or object). |
+| `child()` | Creates a child scope (same as `Scope.create(this)`). |
+| `run(fn)` | Runs `fn` with this scope as `Scope.current`, restoring the previous one afterward. Throws if disposed. |
+| `bind(fn)` | Returns a wrapper that calls `fn` inside `run()`. |
+| `dispose()` | Disposes the scope (idempotent). |
 
 ## Disposal semantics
 
 `dispose()`:
-
 1. Marks the scope disposed and aborts its `signal`.
 2. Disposes child scopes in reverse order of creation.
 3. Runs disposers in reverse order of registration (last registered, first cleaned up, like a stack).
 4. Clears children/disposers and detaches from the parent.
 5. If anything threw, all errors are collected and rethrown together as an `AggregateError` after cleanup finishes, so one failure never prevents the rest from running.
-   Calling `dispose()` again is a no-op.
+
+Calling `dispose()` again is a no-op.
 
 ## Practical examples
 
@@ -76,11 +80,13 @@ The scope currently active via `run()`/`bind()`, or `null`.
 function startPolling(scope: Scope, load: () => void) {
   const id = setInterval(load, 5000);
   scope.onDispose(() => clearInterval(id));
+
   const onResize = () => load();
   window.addEventListener('resize', onResize);
   scope.onDispose(() => window.removeEventListener('resize', onResize));
 }
-const page = createScope(null);
+
+const page = Scope.create(null);
 startPolling(page, refresh);
 // navigating away:
 page.dispose(); // interval cleared, listener removed
@@ -107,12 +113,14 @@ async function loadUser(scope: Scope, id: string) {
 Child scopes are disposed with their parent, but can also be disposed early on their own.
 
 ```ts
-const app = createScope(null);
+const app = Scope.create(null);
+
 function handleConnection(socket: Socket) {
   const conn = app.child();
   socket.on('close', () => conn.dispose()); // just this connection
   conn.onDispose(() => socket.destroy());
 }
+
 process.on('SIGINT', () => app.dispose()); // every connection, then app
 ```
 
@@ -121,25 +129,27 @@ process.on('SIGINT', () => app.dispose()); // every connection, then app
 Anything with a `dispose()` method works directly.
 
 ```ts
-const scope = createScope(null);
+const scope = Scope.create(null);
 const db = new Database();
 scope.onDispose(db); // calls db.dispose() on cleanup
 ```
 
 ### 5. Ambient scope with `run` and `bind`
 
-Inside `run()`, `createScope()` with no argument parents to the active scope, so helpers don't need a scope parameter.
+Inside `run()`, `Scope.create()` with no argument parents to the active scope, so helpers don't need a scope parameter.
 
 ```ts
 function useTimer() {
-  const scope = createScope(); // parented to Scope.current
+  const scope = Scope.create(); // parented to Scope.current
   const id = setInterval(tick, 1000);
   scope.onDispose(() => clearInterval(id));
 }
-const component = createScope(null);
+
+const component = Scope.create(null);
 component.run(() => {
   useTimer(); // owned by `component`
 });
+
 // Callbacks run later lose the ambient scope; bind keeps it.
 setTimeout(component.bind(() => useTimer()), 100);
 ```
