@@ -1,22 +1,22 @@
-import { Scope } from '@sprout/scopes';
+import { Scope } from "@sprout/scopes";
 
-describe('Scope', () => {
+describe("Scope", () => {
   describe("create", () => {
-    it('should create a scope', () => {
+    it("should create a scope", () => {
       const scope = Scope.create(null);
       expect(scope).toBeDefined();
 
       scope.dispose();
     });
-  
-    it('should create a root scoop with a null parent', () => {
+
+    it("should create a root scoop with a null parent", () => {
       const scope = Scope.create();
       expect(scope.parent).toBeNull();
 
       scope.dispose();
     });
-  
-    it('should create a child scope with the correct parent', () => {
+
+    it("should create a child scope with the correct parent", () => {
       const parentScope = Scope.create();
       const childScope = Scope.create(parentScope);
 
@@ -26,7 +26,7 @@ describe('Scope', () => {
       parentScope.dispose();
     });
 
-    it('inherits the current scope', () => {
+    it("inherits the current scope", () => {
       const scope = Scope.create();
       scope.run(() => {
         expect(Scope.create().parent).toBe(scope);
@@ -34,15 +34,15 @@ describe('Scope', () => {
       expect(Scope.create().parent).toBeNull();
     });
 
-    it('cannot create a child from a disposed parent', () => {
+    it("cannot create a child from a disposed parent", () => {
       const scope = Scope.create();
       scope.dispose();
-      expect(() => parent.child()).toThrow();
+      expect(() => scope.child()).toThrow();
     });
   });
 
-  describe('child', () => {
-    it('should create a child scope with the correct parent', () => {
+  describe("child", () => {
+    it("should create a child scope with the correct parent", () => {
       const parentScope = Scope.create();
       const childScope = parentScope.child();
 
@@ -52,11 +52,11 @@ describe('Scope', () => {
     });
   });
 
-  describe('bind', () => {
-    it('run the function within the scope', () => {
+  describe("bind", () => {
+    it("run the function within the scope", () => {
       const scope = Scope.create();
       const bound = scope.bind(() => Scope.current);
-      
+
       // current scope shoul be null
       expect(Scope.current).toBeNull();
 
@@ -65,7 +65,7 @@ describe('Scope', () => {
       scope.dispose();
     });
 
-    it('should pass arguments to the bound function and return the correct result', () => {
+    it("should pass arguments to the bound function and return the correct result", () => {
       const scope = Scope.create();
       const bound = scope.bind((a: number, b: number) => a + b);
 
@@ -73,7 +73,7 @@ describe('Scope', () => {
       scope.dispose();
     });
 
-    it('should restore the previous scope after execution', () => {
+    it("should restore the previous scope after execution", () => {
       const outer = Scope.create();
       const inner = Scope.create();
 
@@ -90,11 +90,11 @@ describe('Scope', () => {
       outer.dispose();
     });
 
-    it('restores the previous scope when the bound function throws', () => {
+    it("restores the previous scope when the bound function throws", () => {
       const outer = Scope.create();
       const inner = Scope.create(null);
       const bound = inner.bind(() => {
-        throw new Error('Test error');
+        throw new Error("Test error");
       });
       outer.run(() => {
         expect(() => bound()).toThrow("Test error");
@@ -103,39 +103,39 @@ describe('Scope', () => {
       outer.dispose();
     });
 
-    it('should throw if the scope was disposed before calling', () => {
+    it("should throw if the scope was disposed before calling", () => {
       const scope = Scope.create();
       scope.dispose();
       const bound = scope.bind(() => {});
       expect(() => bound()).toThrow();
     });
 
-    describe('signal', () => {
-      it('is not aborted while scope is alive', () => {
+    describe("signal", () => {
+      it("is not aborted while scope is alive", () => {
         expect(Scope.create().signal.aborted).toBe(false);
       });
 
-      it('returns the same signal on repeated access', () => {
+      it("returns the same signal on repeated access", () => {
         const scope = Scope.create();
         const sig1 = scope.signal;
         const sig2 = scope.signal;
         expect(sig1).toBe(sig2);
       });
 
-      it('is aborted after the scope is disposed', () => {
+      it("is aborted after the scope is disposed", () => {
         const scope = Scope.create();
         scope.dispose();
         expect(scope.signal.aborted).toBe(true);
       });
 
-      it('aborts child signals when the parent scope is disposed', () => {
+      it("aborts child signals when the parent scope is disposed", () => {
         const parentScope = Scope.create();
         const childScope = parentScope.child();
         parentScope.dispose();
         expect(childScope.signal.aborted).toBe(true);
       });
 
-      it('sees the scope as disposed inside abort listener', () => {
+      it("sees the scope as disposed inside abort listener", () => {
         const scope = Scope.create();
         scope.signal.addEventListener("abort", () => {
           expect(scope.isDisposed).toBe(true);
@@ -144,21 +144,21 @@ describe('Scope', () => {
       });
     });
 
-    describe('run', () => {
-      it('should execute the provided function within the scope', () => {
+    describe("run", () => {
+      it("should execute the provided function within the scope", () => {
         const scope = Scope.create();
         const mock = vi.fn();
         scope.run(mock);
         expect(mock).toHaveBeenCalled();
       });
 
-      it('should throw an error if the scope is already disposed', () => {
+      it("should throw an error if the scope is already disposed", () => {
         const scope = Scope.create();
         scope.dispose();
         expect(() => scope.run(() => {})).toThrow();
       });
 
-      it('should return the provided functions value', () => {
+      it("should return the provided functions value", () => {
         const scope = Scope.create();
         const mock = vi.fn(() => 42);
         const value = scope.run(mock);
@@ -167,17 +167,17 @@ describe('Scope', () => {
         expect(value).toBe(42);
       });
 
-      it('should restore the previous scope', () => {
+      it("should restore the previous scope", () => {
         const scope = Scope.create();
         scope.run(() => {
           expect(Scope.current).toBe(scope);
-        })
+        });
         expect(Scope.current).toBe(null);
       });
     });
 
-    describe('dispose', () => {
-      it('is idempotent', () => {
+    describe("dispose", () => {
+      it("is idempotent", () => {
         const scope = Scope.create();
         const mock = vi.fn();
         scope.onDispose(mock);
@@ -186,10 +186,10 @@ describe('Scope', () => {
         expect(mock).toHaveBeenCalledTimes(1);
       });
 
-      it('aggregates errors from disposers and children', () => {
+      it("aggregates errors from disposers and children", () => {
         const parent = Scope.create();
         parent.child().onDispose(() => {
-          throw new Error('Child');
+          throw new Error("Child");
         });
         parent.onDispose(() => {
           throw new Error("parent");
@@ -204,7 +204,7 @@ describe('Scope', () => {
         }
       });
 
-      it('detaches a disposed child from its parent', () => {
+      it("detaches a disposed child from its parent", () => {
         const parent = Scope.create();
         const child = parent.child();
         const mock = vi.fn();
@@ -215,15 +215,15 @@ describe('Scope', () => {
         expect(mock).toHaveBeenCalledTimes(1);
       });
 
-      it('calls disposers in reverse order', () => {
-        const disposers: numbers[] = [];
+      it("calls disposers in reverse order", () => {
+        const disposers: number[] = [];
         const scope = Scope.create();
         scope.onDispose(() => disposers.push(1));
         scope.onDispose(() => disposers.push(2));
         scope.dispose();
-        expect(disposers).toEqual([2,1]);
+        expect(disposers).toEqual([2, 1]);
       });
-  
+
       it("should call child disposers on dispose in reverse order", () => {
         const disposers: number[] = [];
         const parentScope = Scope.create();
@@ -233,7 +233,7 @@ describe('Scope', () => {
         parentScope.dispose();
         expect(disposers).toEqual([2, 1]);
       });
-  
+
       it("should call disposers on child scopes before parent scope", () => {
         const disposers: number[] = [];
         const parentScope = Scope.create();
