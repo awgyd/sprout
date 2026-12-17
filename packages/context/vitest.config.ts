@@ -1,0 +1,12 @@
+import { defineConfig } from "vitest/config";
+import path from "node:path";
+
+export default defineConfig({
+  test: { name: "scopes", include: ["test/**/*.test.ts"], globals: true },
+  resolve: {
+    alias: {
+      "@sprout/context": path.resolve(__dirname, "./src"),
+      "@sprout/scopes": path.resolve(__dirname, "../scopes/src"),
+    },
+  },
+});
